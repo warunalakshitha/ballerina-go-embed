@@ -1,0 +1,47 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Build
+        run: python build.py
+
+      - name: Run
+        shell: bash
+        run: |
+          exe=bin/calc
+          [ "$RUNNER_OS" = "Windows" ] && exe=bin/calc.exe
+          "$exe" 6 8 | tee output.txt
+          grep -q "sum=14 product=48 hex=30" output.txt
+          grep -q "distance=10 norm=14 scaled=100" output.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calc-${{ runner.os }}-${{ runner.arch }}
+          path: bin/
