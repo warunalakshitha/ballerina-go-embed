@@ -40,7 +40,6 @@ var start = sync.OnceValues(func() (*runtime.Runtime, error) {
 	}
 	pal, _ := palnative.NewPlatform()
 	rt := runtime.NewRuntime(pal, tyEnv)
-	// Externs must be registered before Init.
 	runtime.RegisterExternFunction(rt, "example", "calc", "scale", scale)
 	// Packages are in dependency order.
 	for _, pkg := range pkgs {

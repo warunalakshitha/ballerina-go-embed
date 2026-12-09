@@ -9,12 +9,12 @@ You need Go 1.27+, Python 3 and Ballerina Nutcracker 0.7.0.
 
 1. **Install Ballerina Nutcracker 0.7.0.** Download the zip for your platform
    from the [v0.7.0 release](https://github.com/ballerina-nutcracker/ballerina/releases/tag/v0.7.0)
-   and unzip it. You get `ballerina-0.7.0/bal`.
+   and unzip it. It contains `ballerina-0.7.0/bal` (`bal.exe` on Windows).
 2. **Build:**
    ```sh
    BAL=~/ballerina-0.7.0/bal python3 build.py
    ```
-   `BAL` can be left out if the Nutcracker `bal` is first on your `PATH`. To
+   You can leave out `BAL` if the Nutcracker `bal` is first on your `PATH`. To
    cross-compile, also set `GOOS` and `GOARCH`.
 3. **Run:**
    ```
@@ -24,77 +24,56 @@ You need Go 1.27+, Python 3 and Ballerina Nutcracker 0.7.0.
    [go] scale(5) called from Ballerina
    [go] result: sum=7 distance=5 scaled=50
    ```
-   `bin/calc` is self-contained. Copy it anywhere: it needs no `.bal` files and
-   no `bal`.
+   `bin/calc` (`bin\calc.exe` on Windows) runs anywhere on its own. It needs
+   no `.bal` files and no `bal`.
 
 ## Layout
 
 ```
-bal/calc.bal            calculate(a, b): langlib + stdlib + Go callback
-go/main.go              application: calls calc.Calculate
-go/calc/calc.go         embeds the compiled program, runs it, implements scale
+bal/calc.bal            calculate(a, b), using io, lang.float, math.vector and a Go callback
+go/main.go              the app: calls calc.Calculate and prints the result
+go/calc/calc.go         embeds program.bir, starts the runtime, implements scale
 go/cmd/birextract/      copies the BIR out of the bal build output
-go/internal/birpayload/ decodes the BIR packages
-build.py                bal build, birextract, go build
+go/internal/birpayload/ decodes the BIR
+build.py                bal build, then birextract, then go build
 ```
 
-## What happens, step by step
+## How it works
 
-```mermaid
-flowchart LR
-    subgraph build["Build time (build.py)"]
-        src["bal/"] -->|"bal build<br/>+ birextract"| bir["program.bir"] -->|"go:embed"| gobuild["go build"]
-    end
-    subgraph exe["Run time (bin/calc)"]
-        main["main.go"] -->|"Calculate"| calc["calc"]
-        calc -->|"InvokeFunction"| rt["Ballerina runtime"]
-        rt -->|"external scale"| calc
-    end
-    gobuild --> exe
-```
+`build.py` does steps 1–3. Steps 4–9 happen inside `bin/calc`.
 
-### Build time (`build.py`)
-
-1. **`bal build` compiles `bal/`.** It produces BIR (Ballerina's compiled
-   form) for `example/calc` and every package it uses, and stores it inside
-   its output executable.
-   *Why:* compiling once at build time means the app never ships the compiler
-   or the `.bal` sources, and starts fast.
-2. **`birextract` copies the BIR out** to `go/calc/program.bir`.
-   *Why:* `bal build` 0.7.0 can only write an executable, so the BIR has to be
-   read back out of its binary section.
-3. **`go build` embeds `program.bir`** through `//go:embed` in `go/calc`.
-   *Why:* the result is one file to ship. BIR is platform independent, so
-   cross-compiling only changes this step.
-
-### Run time (`bin/calc`)
-
-4. **Decode the BIR.** The first `calc.Calculate` call turns the embedded
-   bytes back into BIR packages (`birpayload.Decode`).
-   *Why:* this is loading, not compiling. `sync.OnceValues` makes it happen
-   only once.
-5. **Create the runtime.** `runtime.NewRuntime` with the native platform
-   (`palnative`). The blank import of `lib/rt` registers the Go code behind
-   the langlibs and stdlibs, such as `io:println` and `float:round`.
-   *Why:* without that import, those library calls fail at run time.
-6. **Register the Go callback.** `runtime.RegisterExternFunction(rt,
-   "example", "calc", "scale", scale)`.
-   *Why:* Ballerina declares `scale` as `external`, so Go has to supply its
-   body, and the registration has to come before `Init`.
-7. **Initialise the packages.** `rt.Init(pkg)` for each package in dependency
-   order, then `rt.Listen()`.
-   *Why:* this runs each module's initialisation, such as module-level
-   variables, before any function is called.
-8. **Go → Ballerina.** `runtime.LookupFunction(rt, "example", "calc",
-   "calculate")`, then `runtime.InvokeFunction(rt, fn, args)`.
-   *Why:* functions are found by `org/module:name`, and the runtime's
-   interpreter executes their BIR.
-9. **Ballerina → Go.** `calculate` calls `scale(distance)`, which runs the Go
-   function from step 6 and returns its result to Ballerina.
-10. **Back to Go.** `calculate` returns a record, which arrives as
-    `*values.Map`. `Calculate` converts it to the Go `Result` struct.
-    *Why:* `main.go` then works with plain Go types and never touches the
-    runtime.
+1. **`bal build` compiles `bal/`** to BIR, Ballerina's compiled form, for
+   `example/calc` and every package it uses.
+   *Why:* compiling at build time keeps the compiler and the `.bal` sources
+   out of the app.
+2. **`birextract` writes that BIR to `go/calc/program.bir`.**
+   *Why:* `bal build` 0.7.0 only outputs an executable, with the BIR stored
+   in one of its sections.
+3. **`go build` embeds `program.bir`** through `//go:embed`.
+   *Why:* the result is a single file. BIR is the same on every platform, so
+   cross-compiling only affects this step.
+4. **Load (first call only).** `calc.Calculate` decodes the embedded BIR
+   (`birpayload.Decode`) and creates the runtime (`runtime.NewRuntime`). This
+   loads the program; nothing is compiled. `sync.OnceValues` makes steps 4–6
+   run once, however many times `Calculate` is called.
+5. **Register Go functions.** `runtime.RegisterExternFunction(rt, "example",
+   "calc", "scale", scale)` supplies the body of the Ballerina
+   `function scale(float x) returns float = external;`.
+   The blank import of `lib/rt` does the same for the langlibs and stdlibs.
+   *Why:* without it, the first library call, `io:println`, panics.
+6. **Initialise.** `rt.Init(pkg)` for each package in dependency order, then
+   `rt.Listen()`.
+   *Why:* `Init` runs each module's initialisation. `Listen` starts the
+   program's listeners; there are none here, but it completes the runtime's
+   start-up.
+7. **Go → Ballerina.** `runtime.LookupFunction(rt, "example", "calc",
+   "calculate")` finds the function, and `runtime.InvokeFunction` runs it
+   with `[]values.BalValue{int64(3), int64(4)}`.
+8. **Ballerina → Go.** `calculate` calls `scale(5.0)`, which runs the Go
+   function from step 5 and returns `50.0` to Ballerina.
+9. **Back to Go.** `calculate` returns a record, which arrives as
+   `*values.Map`. `Calculate` copies its fields into the Go `Result` struct.
+   *Why:* `main.go` works with plain Go types and never touches the runtime.
 
 | Ballerina | Go |
 |---|---|
@@ -103,13 +82,14 @@ flowchart LR
 
 ## Extending
 
-- **Go → Ballerina:** add a `public function` to `bal/calc.bal` and a wrapper
+- **Go → Ballerina:** add a `public function` to `bal/calc.bal`, and a wrapper
   in `go/calc/calc.go` that calls `LookupFunction` and `InvokeFunction`.
-- **Ballerina → Go:** declare the function `= external;` in Ballerina and
-  register a Go function with `RegisterExternFunction` before `Init`.
+- **Ballerina → Go:** declare the function `= external;` in Ballerina, and
+  register its Go body with `RegisterExternFunction` in `start`.
 
-Then run `python3 build.py` again.
+Then run `build.py` again.
 
-Built on the public
-[ballerina-nutcracker](https://github.com/ballerina-nutcracker/ballerina) Go
-modules (`v0.7.0`).
+CI (`.github/workflows/build.yml`) builds and runs the app on Linux, macOS and
+Windows with the public
+[ballerina-nutcracker](https://github.com/ballerina-nutcracker/ballerina)
+0.7.0 release and Go modules.
