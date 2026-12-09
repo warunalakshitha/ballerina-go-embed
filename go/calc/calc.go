@@ -1,5 +1,5 @@
-// Package calc calls the Ballerina code in ../../bal, which build.py compiles
-// to program.bir and go:embed bundles into the binary.
+// Package calc calls the Ballerina code in ../../bal. build.py compiles it
+// with bal build into program.bir, which go:embed bundles into the binary.
 package calc
 
 import (
@@ -15,8 +15,6 @@ import (
 
 	"github.com/warunalakshitha/ballerina-go-embed/go/internal/birpayload"
 )
-
-//go:generate go run ../cmd/balc -o program.bir ../../bal
 
 //go:embed program.bir
 var program []byte

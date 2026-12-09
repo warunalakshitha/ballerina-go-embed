@@ -29,6 +29,20 @@ jobs:
         with:
           python-version: "3.x"
 
+      - name: Install Ballerina Nutcracker 0.7.0
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$RUNNER_OS" in Linux) os=linux ;; macOS) os=darwin ;; Windows) os=windows ;; esac
+          case "$RUNNER_ARCH" in X64) arch=amd64 ;; ARM64) arch=arm64 ;; esac
+          gh release download v0.7.0 -R ballerina-nutcracker/ballerina \
+            -p "ballerina-nutcracker-$os-$arch-0.7.0.zip" -D "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/ballerina-nutcracker-$os-$arch-0.7.0.zip" -d "$RUNNER_TEMP"
+          bal="$RUNNER_TEMP/ballerina-0.7.0/bal"
+          [ "$os" = windows ] && bal="$bal.exe"
+          echo "BAL=$bal" >> "$GITHUB_ENV"
+
       - name: Build
         run: python build.py
 

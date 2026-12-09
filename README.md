@@ -11,7 +11,11 @@ $ python3 build.py && ./bin/calc
 [go] result: sum=7 distance=5 scaled=50
 ```
 
-Requires Go 1.27+ and Python 3. To cross-compile, set `GOOS`/`GOARCH`.
+Requires Go 1.27+, Python 3 and
+[Ballerina Nutcracker 0.7.0](https://github.com/ballerina-nutcracker/ballerina/releases/tag/v0.7.0).
+If another `bal` comes first on `PATH`, set `BAL` to the Nutcracker one, for
+example `BAL=~/ballerina-0.7.0/bal python3 build.py`. To cross-compile, set
+`GOOS`/`GOARCH`.
 
 ## Layout
 
@@ -19,9 +23,9 @@ Requires Go 1.27+ and Python 3. To cross-compile, set `GOOS`/`GOARCH`.
 bal/calc.bal            calculate(a, b): langlib + stdlib + Go callback
 go/main.go              application: calls calc.Calculate
 go/calc/calc.go         embeds the compiled program, runs it, implements scale
-go/cmd/balc/            build-time compiler: bal/ to go/calc/program.bir
-go/internal/birpayload/ packs compiled packages into one file and back
-build.py                runs balc, then go build
+go/cmd/birextract/      copies the BIR out of the bal build output
+go/internal/birpayload/ decodes the BIR packages
+build.py                bal build, birextract, go build
 ```
 
 ## How it works
@@ -29,7 +33,7 @@ build.py                runs balc, then go build
 ```mermaid
 flowchart LR
     subgraph build["Build time (build.py)"]
-        src["bal/"] -->|"balc<br/>projects API"| bir["program.bir"] -->|"go:embed"| gobuild["go build"]
+        src["bal/"] -->|"bal build<br/>+ birextract"| bir["program.bir"] -->|"go:embed"| gobuild["go build"]
     end
     subgraph exe["Run time (bin/calc)"]
         main["main.go"] -->|"Calculate"| calc["calc"]
@@ -39,9 +43,10 @@ flowchart LR
     gobuild --> exe
 ```
 
-1. **Build.** `balc` compiles `bal/` with the `projects` API and writes the BIR
-   of `example/calc` and all its dependencies to `go/calc/program.bir`.
-   `go build` embeds that file, so the compiler isn't in the executable.
+1. **Build.** `bal build` compiles `bal/` and stores the BIR of
+   `example/calc` and all its dependencies in a section of its output
+   executable. `birextract` copies that section to `go/calc/program.bir`, and
+   `go build` embeds it. The compiler isn't in the final executable.
 2. **Start.** On the first call, `calc` decodes the BIR and creates the
    runtime with `runtime.NewRuntime`. It registers `scale` with
    `runtime.RegisterExternFunction`, then calls `rt.Init` for each package

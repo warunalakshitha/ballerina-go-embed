@@ -1,5 +1,5 @@
-// Package birpayload packs compiled Ballerina packages (BIR) into one byte
-// slice and back: [uint32 count] ([uint32 len] [BIR])*, big endian.
+// Package birpayload decodes the compiled Ballerina program (BIR) that
+// bal build produces: [uint32 count] ([uint32 len] [BIR])*, big endian.
 package birpayload
 
 import (
@@ -10,19 +10,6 @@ import (
 	balctx "github.com/ballerina-nutcracker/ballerina/context"
 	"github.com/ballerina-nutcracker/ballerina/semtypes"
 )
-
-func Encode(pkgs []*bir.BIRPackage, tyEnv semtypes.Env) ([]byte, error) {
-	buf := binary.BigEndian.AppendUint32(nil, uint32(len(pkgs)))
-	for _, pkg := range pkgs {
-		data, err := bircodec.Marshal(tyEnv, pkg)
-		if err != nil {
-			return nil, err
-		}
-		buf = binary.BigEndian.AppendUint32(buf, uint32(len(data)))
-		buf = append(buf, data...)
-	}
-	return buf, nil
-}
 
 func Decode(payload []byte) ([]*bir.BIRPackage, semtypes.Env, error) {
 	tyEnv := semtypes.CreateTypeEnv()
