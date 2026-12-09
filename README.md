@@ -107,6 +107,8 @@ call. So:
   Go return value goes back to Ballerina.
 - If nothing is registered, the call panics with `function not found: scale`.
   If the Go function returns an `error`, it becomes a Ballerina panic.
+  `Calculate` recovers Ballerina panics and returns them as a Go `error`
+  (`ballerina panic: <message>`).
 
 | Ballerina | Go |
 |---|---|

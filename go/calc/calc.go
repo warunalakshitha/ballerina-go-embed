@@ -51,7 +51,16 @@ var start = sync.OnceValues(func() (*runtime.Runtime, error) {
 	return rt, nil
 })
 
-func Calculate(a, b int64) (Result, error) {
+func Calculate(a, b int64) (res Result, err error) {
+	// A Ballerina panic, including a Go extern's error, unwinds as a Go panic.
+	defer func() {
+		if r := recover(); r != nil {
+			if e, ok := r.(*values.Error); ok {
+				r = e.Message
+			}
+			err = fmt.Errorf("ballerina panic: %v", r)
+		}
+	}()
 	rt, err := start()
 	if err != nil {
 		return Result{}, err
