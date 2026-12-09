@@ -13,5 +13,5 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Printf("[go] result: sum=%d distance=%g\n", res.Sum, res.Distance)
+	fmt.Printf("[go] result: sum=%d distance=%g scaled=%g\n", res.Sum, res.Distance, res.Scaled)
 }

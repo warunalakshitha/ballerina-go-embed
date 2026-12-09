@@ -38,7 +38,7 @@ jobs:
           exe=bin/calc
           [ "$RUNNER_OS" = "Windows" ] && exe=bin/calc.exe
           "$exe" | tee output.txt
-          grep -q "sum=7 distance=5" output.txt
+          grep -q "sum=7 distance=5 scaled=50" output.txt
 
       - uses: actions/upload-artifact@v4
         with:
