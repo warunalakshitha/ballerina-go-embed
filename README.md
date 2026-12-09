@@ -75,6 +75,39 @@ build.py                bal build, then birextract, then go build
    `*values.Map`. `Calculate` copies its fields into the Go `Result` struct.
    *Why:* `main.go` works with plain Go types and never touches the runtime.
 
+### How a Ballerina → Go call is linked
+
+Ballerina declares the function without a body:
+
+```ballerina
+// bal/calc.bal
+function scale(float x) returns float = external;
+```
+
+Go supplies the body and registers it under the function's
+`org/module:name`, here `example/calc:scale`:
+
+```go
+// go/calc/calc.go
+func scale(_ *extern.Context, args []values.BalValue) (values.BalValue, error) {
+	x := args[0].(float64)
+	return x * 10, nil
+}
+
+runtime.RegisterExternFunction(rt, "example", "calc", "scale", scale)
+```
+
+The compiled call `scale(distance)` carries the same key. The first time it
+runs, the runtime looks the key up, finds the Go function and caches it on the
+call. So:
+
+- The org and module must match `bal/Ballerina.toml`, and the name must match
+  the Ballerina function.
+- Arguments arrive in declaration order as Ballerina values (table below). The
+  Go return value goes back to Ballerina.
+- If nothing is registered, the call panics with `function not found: scale`.
+  If the Go function returns an `error`, it becomes a Ballerina panic.
+
 | Ballerina | Go |
 |---|---|
 | `int` / `float` / `string` / `boolean` | `int64` / `float64` / `string` / `bool` |
